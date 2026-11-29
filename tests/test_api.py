@@ -187,7 +187,7 @@ class StudentBotApiTests(unittest.TestCase):
                 "/notes/ask",
                 json={
                     "question": "What is 1NF?",
-                    "notes": "First Normal Form requires atomic column values.",
+                    "notes": "First Normal Form (1NF) requires atomic column values.",
                 },
             )
             self.assertEqual(res.status_code, 200)

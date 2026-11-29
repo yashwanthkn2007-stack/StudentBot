@@ -14,6 +14,12 @@ from flask_cors import CORS
 from google import genai
 from google.genai import errors, types
 
+from rag import (
+    LONG_NOTES_THRESHOLD_CHARS,
+    retrieve_from_notes,
+    select_representative_chunks,
+)
+
 load_dotenv()
 
 BOT_NAME = "StudentBot"
@@ -24,6 +30,7 @@ MAX_MESSAGE_LENGTH = 2000
 MAX_ATTACHMENT_BYTES = 300 * 1024
 MAX_STUDENT_CONTEXT_BYTES = 4096
 MAX_NOTES_CONTEXT_CHARS = 30_000
+MAX_RAW_NOTES_CHARS = 500_000
 RATE_LIMIT_REQUESTS = 30
 RATE_LIMIT_WINDOW_SECONDS = 60
 RATE_LIMITED_PATHS = {
@@ -806,22 +813,68 @@ def _validate_plan_items(parsed: object) -> list[dict]:
     return validated
 
 
-def _extract_notes_text(data: object) -> str:
-    """Validate and truncate notes input to MAX_NOTES_CONTEXT_CHARS."""
+def _extract_notes_input(data: object) -> tuple[str | list[dict[str, str]], int]:
+    """Validate notes input (raw string or list of note dicts) and return (notes, total_chars)."""
     if not isinstance(data, dict):
         raise ValueError("Request body must be valid JSON.")
     raw_notes = data.get("notes")
-    if not isinstance(raw_notes, str) or not raw_notes.strip():
-        raise ValueError("Notes text cannot be empty.")
-    return raw_notes.strip()[:MAX_NOTES_CONTEXT_CHARS]
+    if isinstance(raw_notes, str):
+        cleaned = raw_notes.strip()
+        if not cleaned:
+            raise ValueError("Notes text cannot be empty.")
+        if len(cleaned) > MAX_RAW_NOTES_CHARS:
+            cleaned = cleaned[:MAX_RAW_NOTES_CHARS]
+        return cleaned, len(cleaned)
+
+    if isinstance(raw_notes, list):
+        items: list[dict[str, str]] = []
+        total = 0
+        for entry in raw_notes:
+            if not isinstance(entry, dict):
+                continue
+            raw_text = entry.get("text")
+            if raw_text is None:
+                raw_text = entry.get("content", "")
+            if not isinstance(raw_text, str) or not raw_text.strip():
+                continue
+            text_val = raw_text.strip()
+            remaining = MAX_RAW_NOTES_CHARS - total
+            if remaining <= 0:
+                break
+            if len(text_val) > remaining:
+                text_val = text_val[:remaining]
+            items.append(
+                {
+                    "title": str(entry.get("title") or "Untitled Note").strip(),
+                    "subject": str(entry.get("subject") or "General").strip(),
+                    "text": text_val,
+                }
+            )
+            total += len(text_val)
+        if not items:
+            raise ValueError("Notes text cannot be empty.")
+        return items, total
+
+    raise ValueError("Notes text cannot be empty.")
+
+
+def _notes_to_prompt_context(notes_input: str | list[dict[str, str]], total_chars: int) -> str:
+    """Use full notes when compact, or representative RAG chunks when over ~20k chars."""
+    if total_chars > LONG_NOTES_THRESHOLD_CHARS:
+        return select_representative_chunks(notes_input, max_chars=LONG_NOTES_THRESHOLD_CHARS)
+    if isinstance(notes_input, str):
+        return notes_input
+    return "\n\n".join(
+        f"## {item['title']} ({item['subject']})\n{item['text']}" for item in notes_input
+    )
 
 
 @app.post("/notes/ask")
 def notes_ask():
-    """Answer a question strictly grounded in the student's provided notes."""
+    """Answer a question strictly grounded in retrieved TF-IDF chunks from notes."""
     try:
         data = request.get_json(silent=True)
-        notes_text = _extract_notes_text(data)
+        notes_input, _ = _extract_notes_input(data)
         raw_question = (data or {}).get("question")
         if not isinstance(raw_question, str) or not raw_question.strip():
             raise ValueError("Question cannot be empty.")
@@ -829,14 +882,40 @@ def notes_ask():
         if len(question) > MAX_MESSAGE_LENGTH:
             raise ValueError(f"Question exceeds {MAX_MESSAGE_LENGTH} characters.")
 
+        retrieved = retrieve_from_notes(question, notes_input, top_k=5)
+        if not retrieved:
+            return jsonify(
+                {
+                    "answer": "Not found in your notes.",
+                    "sources": [],
+                    "model": "rag-retrieval",
+                    "timestamp": _utc_timestamp(),
+                }
+            ), 200
+
+        excerpts_text = "\n\n".join(
+            f"[Source {idx}: {chunk['title']} | {chunk['subject']}]\n{chunk['text']}"
+            for idx, chunk in enumerate(retrieved, start=1)
+        )
+        sources_payload = [
+            {
+                "title": chunk["title"],
+                "subject": chunk["subject"],
+                "snippet": chunk["snippet"],
+                "score": chunk["score"],
+            }
+            for chunk in retrieved
+        ]
+
         client = _get_client()
         sys_inst = (
             "You are a strict study Q&A assistant. Answer the student's question using ONLY "
-            "the provided study notes below. Quote short supporting snippets from the notes in "
-            "quotation marks. If the answer cannot be found in the provided notes, reply clearly "
-            'with: "not found in your notes" and do not use outside knowledge.'
+            "the provided note excerpts below. Mention which note title each fact came from, "
+            "and quote short supporting phrases where helpful. If the provided excerpts do not "
+            'contain the answer, reply strictly with: "Not found in your notes." and do not '
+            "use outside knowledge."
         )
-        prompt = f"STUDY NOTES:\n{notes_text}\n\nQUESTION:\n{question}"
+        prompt = f"RETRIEVED NOTE EXCERPTS:\n{excerpts_text}\n\nQUESTION:\n{question}"
 
         def _ask(model_name: str) -> str:
             resp = client.models.generate_content(
@@ -854,7 +933,12 @@ def notes_ask():
 
         answer, model_used = _call_with_resilience(_ask)
         return jsonify(
-            {"answer": answer, "model": model_used, "timestamp": _utc_timestamp()}
+            {
+                "answer": answer,
+                "sources": sources_payload,
+                "model": model_used,
+                "timestamp": _utc_timestamp(),
+            }
         ), 200
     except Exception as exc:
         error_msg, status_code = _format_api_error(exc)
@@ -866,7 +950,8 @@ def generate_quiz():
     """Generate 5-10 structured MCQs from the provided notes."""
     try:
         data = request.get_json(silent=True)
-        notes_text = _extract_notes_text(data)
+        notes_input, total_chars = _extract_notes_input(data)
+        notes_text = _notes_to_prompt_context(notes_input, total_chars)
         raw_count = (data or {}).get("count", 5)
         if isinstance(raw_count, bool) or not isinstance(raw_count, int):
             raise ValueError("'count' must be an integer between 5 and 10.")
@@ -905,7 +990,8 @@ def generate_flashcards():
     """Generate structured study flashcards [{front, back, topic}] from notes."""
     try:
         data = request.get_json(silent=True)
-        notes_text = _extract_notes_text(data)
+        notes_input, total_chars = _extract_notes_input(data)
+        notes_text = _notes_to_prompt_context(notes_input, total_chars)
         raw_count = (data or {}).get("count", 8)
         if isinstance(raw_count, bool) or not isinstance(raw_count, int):
             raise ValueError("'count' must be an integer.")

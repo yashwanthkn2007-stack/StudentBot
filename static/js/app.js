@@ -900,6 +900,24 @@
             return getSubjectNotesMeta(subjectId).text;
         }
 
+        function getSubjectNotesItems(subjectId) {
+            let matching;
+            if (subjectId === "__general__") {
+                matching = state.notes.filter((n) => !n.subjectId);
+            } else if (!subjectId || subjectId === "__all__") {
+                matching = state.notes;
+            } else {
+                matching = state.notes.filter((n) => n.subjectId === subjectId);
+            }
+            return matching
+                .filter((n) => typeof n.content === "string" && n.content.trim())
+                .map((n) => ({
+                    title: n.title || "Untitled Note",
+                    subject: getSubjectName(n.subjectId) || "General",
+                    text: n.content,
+                }));
+        }
+
         function addQuizResult({ subjectId = "", subjectName = "", score, total, date, weakTopics = [] }) {
             const item = {
                 id: makeId("quiz"),
@@ -1118,6 +1136,7 @@
             deleteNote,
             getSubjectNotesMeta,
             getSubjectNotesText,
+            getSubjectNotesItems,
             getStorageByteSize,
             addQuizResult,
             getWeakTopics,
@@ -2424,6 +2443,7 @@
         msgIndex = -1,
         isLatestBot = false,
         suggestions = [],
+        sources = [],
     } = {}) {
         const article = document.createElement("article");
         article.className = "message message--bot";
@@ -2500,11 +2520,16 @@
         footer.appendChild(timeEl);
         footer.appendChild(actions);
 
+        const sourcesWrap = document.createElement("div");
+        sourcesWrap.className = "source-chips-wrap";
+        sourcesWrap.hidden = true;
+
         const followupWrap = document.createElement("div");
         followupWrap.className = "followup-chips";
         followupWrap.hidden = true;
 
         body.appendChild(content);
+        body.appendChild(sourcesWrap);
         body.appendChild(footer);
         body.appendChild(followupWrap);
 
@@ -2546,12 +2571,78 @@
 
         if (!pending && msgIndex >= 0) {
             bindActionState(sessionId, msgIndex, text);
+            if (Array.isArray(sources) && sources.length) {
+                renderSourceChips(sourcesWrap, sources);
+            }
             if (isLatestBot && Array.isArray(suggestions) && suggestions.length) {
                 renderFollowupChips(followupWrap, suggestions);
             }
         }
 
-        return { article, content, timeEl, actions, followupWrap, bindActionState };
+        return { article, content, timeEl, actions, sourcesWrap, followupWrap, bindActionState };
+    }
+
+    function renderSourceChips(container, sources) {
+        if (!container || !Array.isArray(sources) || !sources.length) return;
+        container.innerHTML = "";
+        container.hidden = false;
+
+        const row = document.createElement("div");
+        row.className = "source-chips";
+
+        const label = document.createElement("span");
+        label.className = "source-chips__label";
+        label.textContent = "Sources";
+        row.appendChild(label);
+
+        const snippetBox = document.createElement("div");
+        snippetBox.className = "source-snippet-box";
+        snippetBox.hidden = true;
+
+        let activeIndex = -1;
+
+        sources.forEach((src, idx) => {
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = "source-chip";
+            const titleText = String(src.title || "Notes").trim();
+            const subjectText = String(src.subject || "").trim();
+            chip.textContent = subjectText && subjectText !== "General"
+                ? `${titleText} · ${subjectText}`
+                : titleText;
+            chip.title = "Click to inspect retrieved note excerpt";
+
+            chip.addEventListener("click", () => {
+                const allChips = row.querySelectorAll(".source-chip");
+                if (activeIndex === idx) {
+                    activeIndex = -1;
+                    chip.classList.remove("is-active");
+                    snippetBox.hidden = true;
+                    return;
+                }
+                activeIndex = idx;
+                allChips.forEach((c) => c.classList.remove("is-active"));
+                chip.classList.add("is-active");
+                snippetBox.innerHTML = "";
+
+                const head = document.createElement("div");
+                head.className = "source-snippet-box__head";
+                head.textContent = `${titleText}${subjectText ? ` (${subjectText})` : ""}`;
+
+                const body = document.createElement("div");
+                body.className = "source-snippet-box__text";
+                body.textContent = src.snippet || "";
+
+                snippetBox.appendChild(head);
+                snippetBox.appendChild(body);
+                snippetBox.hidden = false;
+            });
+
+            row.appendChild(chip);
+        });
+
+        container.appendChild(row);
+        container.appendChild(snippetBox);
     }
 
     function renderFollowupChips(container, suggestions) {
@@ -2639,6 +2730,7 @@
                     msgIndex: idx,
                     isLatestBot: idx === lastBotIdx,
                     suggestions: msg.suggestions || [],
+                    sources: msg.sources || [],
                 });
                 chatThread.appendChild(article);
                 if (msg.model) {
@@ -3067,18 +3159,19 @@
         let accumulatedText = "";
         let finalTimestamp = "";
         let finalModel = "";
+        let finalSources = [];
 
         try {
             const notesSubjectId = selectedNotesScope || "";
             if (notesSubjectId) {
-                const notesText = studentData.getSubjectNotesText(notesSubjectId);
-                if (!notesText) {
+                const notesItems = studentData.getSubjectNotesItems(notesSubjectId);
+                if (!notesItems.length) {
                     throw new Error("No notes saved for that subject yet.");
                 }
                 const res = await fetch("/notes/ask", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ question: message, notes: notesText }),
+                    body: JSON.stringify({ question: message, notes: notesItems }),
                     signal,
                 });
                 let data = {};
@@ -3093,6 +3186,7 @@
                 accumulatedText = data.answer || "";
                 finalTimestamp = data.timestamp || new Date().toISOString();
                 finalModel = data.model || "";
+                finalSources = Array.isArray(data.sources) ? data.sources : [];
             } else {
                 try {
                     const doneData = await streamChat(payload, signal, (token) => {
@@ -3120,6 +3214,9 @@
 
             if (accumulatedText.trim()) {
                 renderMarkdownInto(botElements.content, accumulatedText, { highlightCode: true });
+                if (finalSources.length) {
+                    renderSourceChips(botElements.sourcesWrap, finalSources);
+                }
                 botElements.timeEl.textContent = formatTime(finalTimestamp);
                 botElements.actions.hidden = false;
 
@@ -3133,6 +3230,7 @@
                     text: accumulatedText,
                     timestamp: finalTimestamp,
                     model: finalModel,
+                    sources: finalSources,
                 });
                 botElements.bindActionState(targetSessionId, botIdx, accumulatedText);
 
@@ -4358,8 +4456,8 @@
                 : quizSubjectSelect
                   ? quizSubjectSelect.value
                   : "";
-        const notesText = studentData.getSubjectNotesText(subjectId);
-        if (!notesText) {
+        const notesItems = studentData.getSubjectNotesItems(subjectId);
+        if (!notesItems.length) {
             setDashboardOpen(true);
             switchDashboardTab("notes");
             showToast("Add some notes for this subject first to generate a quiz.");
@@ -4378,7 +4476,7 @@
             const res = await fetch("/quiz", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ notes: notesText, count, difficulty }),
+                body: JSON.stringify({ notes: notesItems, count, difficulty }),
             });
             const data = await res.json();
             if (!res.ok) {
@@ -4677,8 +4775,8 @@
             fcGenerateForm.addEventListener("submit", async (event) => {
                 event.preventDefault();
                 const subjectId = fcSubjectSelect ? fcSubjectSelect.value : "";
-                const notesText = studentData.getSubjectNotesText(subjectId);
-                if (!notesText) {
+                const notesItems = studentData.getSubjectNotesItems(subjectId);
+                if (!notesItems.length) {
                     showToast("Add some notes for this subject first to generate flashcards.");
                     return;
                 }
@@ -4691,7 +4789,7 @@
                     const res = await fetch("/flashcards", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ notes: notesText, count }),
+                        body: JSON.stringify({ notes: notesItems, count }),
                     });
                     const data = await res.json();
                     if (!res.ok) {

@@ -3,3 +3,4 @@ flask-cors==6.0.5
 python-dotenv==1.2.4
 google-genai==3.6.1
 gunicorn==27.0.1
+scikit-learn==1.9.1

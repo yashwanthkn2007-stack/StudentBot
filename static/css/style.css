@@ -1092,6 +1092,65 @@ a {
     transform: translateY(-1px);
 }
 
+/* RAG Source Chips */
+.source-chips-wrap {
+    margin-top: 10px;
+}
+
+.source-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.source-chips__label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-right: 2px;
+}
+
+.source-chip {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border);
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    text-align: left;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.source-chip:hover,
+.source-chip.is-active {
+    background-color: var(--bg-hover);
+    border-color: var(--accent);
+    color: var(--text-primary);
+}
+
+.source-snippet-box {
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border);
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.source-snippet-box__head {
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+}
+
+.source-snippet-box__text {
+    color: var(--text-secondary);
+    word-break: break-word;
+}
+
 .message--bot {
     align-items: flex-start;
 }

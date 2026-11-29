@@ -148,12 +148,52 @@ studentbot/
 | `GET` | `/favicon.ico` | — | `200` inline SVG icon |
 | `POST` | `/chat` | `{message, session_id?, mode?, attachment?, replace_last?, student_context?}` | `200` `{"reply", "timestamp", "model"}` |
 | `POST` | `/chat/stream` | `{message, session_id?, mode?, attachment?, replace_last?, student_context?}` | `text/event-stream` (`{"text"}`, `{"done", "timestamp", "model"}`, or `{"error"}`) |
-| `POST` | `/notes/ask` | `{question, notes}` (notes truncated to 30k chars) | `200` `{"answer", "model", "timestamp"}` |
+| `POST` | `/notes/ask` | `{question, notes}` (`notes` string or `[{title, subject, text}]`) | `200` `{"answer", "sources": [{title, subject, snippet, score}], "model", "timestamp"}` |
 | `POST` | `/quiz` | `{notes, count (5-10), difficulty}` | `200` `{"questions": [{question, options[4], answerIndex, explanation, topic}], "model"}` |
 | `POST` | `/flashcards` | `{notes, count (3-20)}` | `200` `{"cards": [{front, back, topic}], "model"}` |
 | `POST` | `/plan` | `{subjects, exams, hoursPerDay, startDate, weakTopics?}` | `200` `{"tasks": [{date, subject, task, minutes}], "model"}` |
 | `POST` | `/suggest` | `{session_id?}` | `200` `{"suggestions": ["...", "...", "..."]}` |
 | `POST` | `/reset` | `{session_id?}` | `200` `{"status": "ok", "session_id", "cleared"}` |
+
+---
+
+## How the RAG Pipeline Works
+
+StudentBot uses a lightweight, zero-GPU **Retrieval-Augmented Generation (RAG)** pipeline in `rag.py` powered by `scikit-learn` (`TfidfVectorizer` + cosine similarity) so large notes and multi-page PDFs stay fast and accurate even on free-tier hosting:
+
+```text
+  Saved Notes / PDFs
+         │
+         ▼
+  chunk_text(size=800, overlap=150)   ──▶ prefers paragraph / sentence boundaries
+         │                                keeps {title, subject, chunk_index}
+         ▼
+  TfidfVectorizer(english, (1,2)-grams, sublinear_tf=True)
+         │
+         ├──▶ cosine_similarity(question, chunks) ──▶ top-k (k=5, min_score=0.05)
+         │                                                 │
+         │                                                 ▼
+         │                                    Strict Grounded Prompt ──▶ Gemini
+         │                                                 │
+         │                                                 ▼
+         │                                   {answer, sources[], model}
+         │
+         └──▶ For /quiz & /flashcards (>20k chars):
+              bucketed TF-IDF centrality picks representative chunks across the full doc
+```
+
+### Viva Q&A (Quick Reference)
+
+1. **What is RAG and why is it used here?**  
+   Retrieval-Augmented Generation fetches only the most relevant excerpts from the student's notes before calling the LLM. Instead of stuffing 30k+ characters into every prompt (which hits context limits, increases latency/cost, and dilutes attention on late pages), RAG grounds Gemini strictly in the top matching passages and returns verifiable source snippets.
+2. **TF-IDF vs dense embeddings — why choose TF-IDF here?**  
+   `TfidfVectorizer` runs in milliseconds on CPU with ~30 MB of RAM and no heavy dependencies (`torch`, `transformers`, or external vector DBs), making it ideal for Render's free tier while still handling exact technical terms (`1NF`, `OSPF`, `2PL`) very reliably.
+3. **What does cosine similarity measure?**  
+   It measures the cosine of the angle between the L2-normalized TF-IDF vector of the question and each chunk vector (`0.0` = no shared weighted terms, `1.0` = identical term direction), independent of raw chunk length.
+4. **What are the trade-offs of chunk size (800) and overlap (150)?**  
+   Smaller chunks improve retrieval precision and reduce prompt tokens, while larger chunks preserve surrounding context. A 150-character overlap prevents key definitions split near a boundary from losing context across consecutive chunks.
+5. **What are the limitations of TF-IDF RAG?**  
+   TF-IDF relies on lexical (keyword and 2-gram) overlap, so it can miss pure synonyms or paraphrases (e.g., asking about *"heart attack"* when notes only say *"myocardial infarction"*). Dense semantic embeddings or hybrid search are natural future improvements.
 
 ---
 
