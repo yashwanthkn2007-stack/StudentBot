@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="StudentBot — Minimal AI study assistant for college coursework, coding, and exam preparation.">
+    <title>StudentBot</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ff5a36' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 10v6M2 10l10-5 10 5-10 5z'/%3E%3Cpath d='M6 12v5c3 3 9 3 12 0v-5'/%3E%3C/svg%3E">
+
+    <!-- Restore saved theme & sidebar pin state before first paint -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem("studentbot-theme");
+                if (saved === "light" || saved === "dark") {
+                    document.documentElement.setAttribute("data-theme", saved);
+                }
+                var pinned = localStorage.getItem("studentbot-sidebar-pinned");
+                document.documentElement.setAttribute(
+                    "data-sidebar-pinned",
+                    pinned === "false" ? "false" : "true"
+                );
+            } catch (e) {
+                /* Ignore storage errors */
+            }
+        })();
+    </script>
+
+    <!-- Google Fonts: Inter (UI) & JetBrains Mono (Code) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <!-- Subtle Static Ambient Backdrop -->
+    <div class="bg-ambient" aria-hidden="true"></div>
+
+    <!-- Mobile Drawer Overlay -->
+    <div class="sidebar-overlay" id="sidebarBackdrop" aria-hidden="true"></div>
+
+    <div class="app-shell">
+        <!-- Left Sidebar (260px) -->
+        <aside class="sidebar" id="sidebar" aria-label="Sidebar navigation">
+            <div class="sidebar__top">
+                <a href="/" class="brand" aria-label="StudentBot home" title="StudentBot">
+                    <span class="brand__mark" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                            <path d="M6 12v5c3 3 9 3 12 0v-5" />
+                        </svg>
+                    </span>
+                    <span class="brand__name">StudentBot</span>
+                </a>
+
+                <button
+                    type="button"
+                    class="icon-btn sidebar-pin-btn"
+                    id="sidebarPinBtn"
+                    aria-controls="sidebar"
+                    aria-expanded="true"
+                    aria-label="Collapse sidebar"
+                    title="Collapse sidebar (Ctrl+B)"
+                >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="3" width="18" height="18" rx="2" />
+                        <line x1="9" y1="3" x2="9" y2="21" />
+                    </svg>
+                </button>
+
+                <button
+                    type="button"
+                    class="icon-btn sidebar__close-btn"
+                    id="sidebarCloseBtn"
+                    aria-label="Close sidebar"
+                >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Search Chats Input -->
+            <div class="sidebar-search">
+                <button
+                    type="button"
+                    class="sidebar-search__btn"
+                    id="sidebarSearchBtn"
+                    aria-label="Search chats"
+                    title="Search chats"
+                >
+                    <svg class="sidebar-search__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8" />
+                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    </svg>
+                </button>
+                <label for="chatSearchInput" class="sr-only">Search chats</label>
+                <input
+                    type="search"
+                    id="chatSearchInput"
+                    class="sidebar-search__input"
+                    placeholder="Search chats..."
+                    autocomplete="off"
+                >
+            </div>
+
+            <!-- Primary Nav Items -->
+            <nav class="sidebar-nav" aria-label="Workspace sections">
+                <button type="button" class="nav-item is-active" data-nav="Assistant" aria-current="page" title="Assistant">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                    <span>Assistant</span>
+                </button>
+                <button type="button" class="nav-item" data-nav="My Dashboard" title="My Dashboard">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                    </svg>
+                    <span>My Dashboard</span>
+                </button>
+                <button type="button" class="nav-item" data-nav="Library" title="Library">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                    </svg>
+                    <span>Library</span>
+                </button>
+            </nav>
+
+            <!-- Recent Chats List -->
+            <section class="sidebar-recent" aria-label="Recent chats">
+                <h2 class="sidebar-section-label">RECENT CHATS</h2>
+                <ul class="history-list" id="historyList"></ul>
+                <p class="history-empty" id="historyEmpty" hidden>No saved chats yet.</p>
+            </section>
+
+            <!-- Sidebar Footer: New Chat, Clear History & Theme Toggle -->
+            <div class="sidebar__footer">
+                <button type="button" class="new-chat-btn" id="newChatBtn" title="New chat (Ctrl+K)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="12" y1="5" x2="12" y2="19" />
+                        <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                    <span>New chat</span>
+                    <kbd class="shortcut-kbd" aria-hidden="true">Ctrl K</kbd>
+                </button>
+
+                <button type="button" class="sidebar-action-btn" id="clearHistoryBtn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                        <path d="M10 11v6M14 11v6" />
+                    </svg>
+                    <span>Clear all history</span>
+                </button>
+
+                <button
+                    type="button"
+                    class="sidebar-theme-btn"
+                    id="themeToggle"
+                    data-theme-toggle
+                    aria-label="Switch to light theme"
+                    aria-pressed="false"
+                >
+                    <span class="theme-icon-wrap" aria-hidden="true">
+                        <svg class="theme-icon theme-icon--moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                        </svg>
+                        <svg class="theme-icon theme-icon--sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="5" />
+                            <line x1="12" y1="1" x2="12" y2="3" />
+                            <line x1="12" y1="21" x2="12" y2="23" />
+                            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                            <line x1="1" y1="12" x2="3" y2="12" />
+                            <line x1="21" y1="12" x2="23" y2="12" />
+                            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+                        </svg>
+                    </span>
+                    <span class="sidebar-theme-btn__label" id="themeLabel">Dark theme</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <div class="workspace">
+            <!-- Top Bar -->
+            <header class="topbar">
+                <div class="topbar__inner">
+                <div class="topbar__left">
+                    <button
+                        type="button"
+                        class="icon-btn menu-btn"
+                        id="menuToggleBtn"
+                        aria-label="Open navigation menu"
+                        aria-controls="sidebar"
+                        aria-expanded="false"
+                    >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="3" y1="6" x2="21" y2="6" />
+                            <line x1="3" y1="12" x2="21" y2="12" />
+                            <line x1="3" y1="18" x2="15" y2="18" />
+                        </svg>
+                    </button>
+
+                    <div class="model-pill" aria-label="Active model">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                        </svg>
+                        <span id="modelPillText">Gemini</span>
+                    </div>
+                </div>
+
+                <div class="topbar__right">
+                    <div class="export-menu-wrap" id="topbarMoreWrap">
+                        <button
+                            type="button"
+                            class="icon-btn topbar-action-btn"
+                            id="topbarMoreBtn"
+                            aria-label="More options"
+                            aria-haspopup="menu"
+                            aria-expanded="false"
+                            title="More options"
+                        >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="5" cy="12" r="1.5" />
+                                <circle cx="12" cy="12" r="1.5" />
+                                <circle cx="19" cy="12" r="1.5" />
+                            </svg>
+                        </button>
+                        <div class="export-menu" id="topbarMoreMenu" role="menu" hidden>
+                            <button
+                                type="button"
+                                class="export-menu__item"
+                                id="ttsToggleBtn"
+                                role="menuitemcheckbox"
+                                aria-checked="false"
+                                aria-pressed="false"
+                            >
+                                <span>Read replies aloud</span>
+                                <span class="menu-item__state" id="ttsMenuState">Off</span>
+                            </button>
+                            <button type="button" class="export-menu__item" role="menuitem" data-export="md">
+                                <span>Export Markdown (.md)</span>
+                            </button>
+                            <button type="button" class="export-menu__item" role="menuitem" data-export="txt">
+                                <span>Export Plain Text (.txt)</span>
+                            </button>
+                            <div class="export-menu__sep" role="separator"></div>
+                            <button
+                                type="button"
+                                class="export-menu__item"
+                                id="topThemeToggle"
+                                data-theme-toggle
+                                role="menuitem"
+                                aria-pressed="false"
+                            >
+                                <span id="topThemeLabel">Switch to light theme</span>
+                            </button>
+                            <button type="button" class="export-menu__item" id="aboutBtn" role="menuitem">
+                                <span>About StudentBot</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                </div>
+            </header>
+
+            <!-- Main Content Area -->
+            <main class="main-area" id="mainContent">
+                <!-- Minimal Welcome State -->
+                <section class="welcome-view" id="welcomeView" aria-labelledby="welcomeHeadline">
+                    <h1 class="welcome-headline" id="welcomeHeadline">
+                        What are we <span class="welcome-headline__accent">studying today?</span>
+                    </h1>
+
+                    <!-- Single Row of 4 Personalized Suggestion Chips -->
+                    <div class="quick-actions" id="quickActionChips" role="group" aria-label="Suggested study actions">
+                        <button type="button" class="quick-action-chip" data-action="skip-class">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="4" width="18" height="18" rx="2" />
+                                <line x1="16" y1="2" x2="16" y2="6" />
+                                <line x1="8" y1="2" x2="8" y2="6" />
+                                <line x1="3" y1="10" x2="21" y2="10" />
+                            </svg>
+                            <span>Can I skip a class today?</span>
+                        </button>
+                        <button type="button" class="quick-action-chip" data-action="plan-week">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="9 11 12 14 22 4" />
+                                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                            </svg>
+                            <span>Plan my week</span>
+                        </button>
+                        <button type="button" class="quick-action-chip" id="quickQuizChip" data-action="start-quiz">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10" />
+                                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+                                <line x1="12" y1="17" x2="12.01" y2="17" />
+                            </svg>
+                            <span>Quiz me</span>
+                        </button>
+                        <button type="button" class="quick-action-chip" data-prompt="Explain a tough concept step-by-step with an intuitive example and key takeaways.">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="9" y1="18" x2="15" y2="18" />
+                                <line x1="10" y1="22" x2="14" y2="22" />
+                                <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+                            </svg>
+                            <span>Explain a concept</span>
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Chat Thread Container (styled and ready for Step 3) -->
+                <section class="chat-thread" id="chatThread" aria-label="Conversation" hidden></section>
+            </main>
+
+            <!-- Bottom Pinned Input Bar -->
+            <footer class="composer-dock">
+                <div class="composer-floating-controls">
+                    <button
+                        type="button"
+                        class="floating-pill-btn"
+                        id="stopGenBtn"
+                        hidden
+                        aria-label="Stop generating response"
+                    >
+                        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <rect x="6" y="6" width="12" height="12" rx="2" />
+                        </svg>
+                        <span>Stop generating</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="floating-pill-btn scroll-bottom-btn"
+                        id="scrollBottomBtn"
+                        hidden
+                        aria-label="Scroll to bottom"
+                    >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="12" y1="5" x2="12" y2="19" />
+                            <polyline points="19 12 12 19 5 12" />
+                        </svg>
+                        <span>Scroll to bottom</span>
+                    </button>
+                </div>
+
+                <form class="composer" id="chatForm" novalidate>
+                    <div class="composer__active-chips" id="composerActiveChips" hidden>
+                        <span class="notes-active-chip" id="modeActiveChip" hidden>
+                            <span id="modeActiveLabel">Exam mode</span>
+                            <button type="button" class="notes-active-chip__clear" id="clearModeChipBtn" aria-label="Reset response mode to Normal" title="Reset to Normal">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="18" y1="6" x2="6" y2="18" />
+                                    <line x1="6" y1="6" x2="18" y2="18" />
+                                </svg>
+                            </button>
+                        </span>
+
+                        <span class="notes-active-chip" id="notesActiveChip" hidden>
+                            <span id="notesActiveLabel">Notes</span>
+                            <button type="button" class="notes-active-chip__clear" id="clearNotesChipBtn" aria-label="Clear selected subject notes" title="Turn off notes">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="18" y1="6" x2="6" y2="18" />
+                                    <line x1="6" y1="6" x2="18" y2="18" />
+                                </svg>
+                            </button>
+                        </span>
+
+                        <div class="attachment-chip" id="attachmentChip" hidden>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                <polyline points="14 2 14 8 20 8" />
+                            </svg>
+                            <span class="attachment-chip__name" id="attachmentName"></span>
+                            <button type="button" class="attachment-chip__remove" id="removeAttachmentBtn" aria-label="Remove attached file">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="18" y1="6" x2="6" y2="18" />
+                                    <line x1="6" y1="6" x2="18" y2="18" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="composer-tools-wrap" id="composerToolsWrap">
+                        <button
+                            type="button"
+                            class="composer-icon-btn composer-tools-btn"
+                            id="composerToolsBtn"
+                            aria-haspopup="dialog"
+                            aria-expanded="false"
+                            aria-controls="composerToolsPopover"
+                            aria-label="Study mode and notes tools"
+                            title="Mode & Notes"
+                        >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="12" y1="5" x2="12" y2="19" />
+                                <line x1="5" y1="12" x2="19" y2="12" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <input type="file" id="fileInput" accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf" hidden>
+                    <label for="messageInput" class="sr-only">Message StudentBot</label>
+                    <textarea
+                        id="messageInput"
+                        class="composer__input"
+                        rows="1"
+                        maxlength="2000"
+                        placeholder="Ask a study question, paste your code, or describe a topic..."
+                        aria-describedby="composerDisclaimer"
+                    ></textarea>
+
+                    <div class="composer__actions">
+                        <button
+                            type="button"
+                            class="composer-icon-btn"
+                            id="attachBtn"
+                            aria-label="Attach .txt, .md, or .pdf file"
+                            title="Attach .txt, .md, or .pdf file (max 300 KB text / 10 MB PDF)"
+                        >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+                            </svg>
+                        </button>
+
+                        <button
+                            type="button"
+                            class="composer-icon-btn mic-btn"
+                            id="micBtn"
+                            aria-label="Voice input"
+                            aria-pressed="false"
+                            title="Voice input"
+                        >
+                            <span class="mic-pulse-dot" aria-hidden="true"></span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                                <line x1="12" y1="19" x2="12" y2="23" />
+                                <line x1="8" y1="23" x2="16" y2="23" />
+                            </svg>
+                        </button>
+
+                        <button
+                            type="submit"
+                            class="send-btn"
+                            id="sendBtn"
+                            aria-label="Send message"
+                            disabled
+                        >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="12" y1="19" x2="12" y2="5" />
+                                <polyline points="5 12 12 5 19 12" />
+                            </svg>
+                        </button>
+                    </div>
+                </form>
+
+                <p class="composer-disclaimer" id="composerDisclaimer">
+                    StudentBot can make mistakes. Verify important information.
+                </p>
+            </footer>
+        </div>
+    </div>
+
+    <!-- My Dashboard Slide-Over Drawer -->
+    <div class="drawer-overlay" id="studyToolsOverlay" hidden></div>
+    <aside class="tools-drawer dashboard-drawer" id="studyToolsPanel" aria-label="My Dashboard" hidden>
+        <div class="tools-drawer__header">
+            <h2 class="tools-drawer__title">My Dashboard</h2>
+            <button type="button" class="icon-btn" id="studyToolsCloseBtn" aria-label="Close My Dashboard">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+            </button>
+        </div>
+
+        <div class="tools-tabs dashboard-tabs" role="tablist" aria-label="Dashboard sections">
+            <button type="button" class="tools-tab is-active" role="tab" aria-selected="true" data-tool-tab="overview">Overview</button>
+            <button type="button" class="tools-tab" role="tab" aria-selected="false" data-tool-tab="notes">Notes</button>
+            <button type="button" class="tools-tab" role="tab" aria-selected="false" data-tool-tab="quiz">Quiz</button>
+            <button type="button" class="tools-tab" role="tab" aria-selected="false" data-tool-tab="flashcards">Flashcards</button>
+            <button type="button" class="tools-tab" role="tab" aria-selected="false" data-tool-tab="attendance">Attendance</button>
+            <button type="button" class="tools-tab" role="tab" aria-selected="false" data-tool-tab="cgpa">CGPA</button>
+            <button type="button" class="tools-tab" role="tab" aria-selected="false" data-tool-tab="examsTasks" aria-label="Exams and Tasks">Exams</button>
+            <button type="button" class="tools-tab" role="tab" aria-selected="false" data-tool-tab="focus">Focus</button>
+            <button type="button" class="tools-tab" role="tab" aria-selected="false" data-tool-tab="profile">Profile</button>
+        </div>
+
+        <div class="tools-drawer__body">
+            <!-- Tab 1: Overview -->
+            <section class="tool-pane" id="toolOverview" role="tabpanel">
+                <div class="dash-greeting-block">
+                    <h3 class="dash-greeting" id="dashGreeting">Welcome back</h3>
+                    <p class="tool-muted" id="dashSubGreeting">Set up your profile to personalize your study stats.</p>
+                </div>
+
+                <div class="dash-stats-grid">
+                    <div class="dash-stat-card">
+                        <span class="dash-stat-label">Attendance</span>
+                        <span class="dash-stat-value" id="statAttendance">No data yet</span>
+                        <span class="dash-stat-sub" id="statAttendanceSub">No classes yet</span>
+                        <button type="button" class="dash-stat-link" id="statAttendanceLink" data-jump-tab="attendance" hidden>Add subjects</button>
+                    </div>
+                    <div class="dash-stat-card">
+                        <span class="dash-stat-label">CGPA</span>
+                        <span class="dash-stat-value" id="statCgpa">No data yet</span>
+                        <span class="dash-stat-sub" id="statCgpaSub">0 credits</span>
+                        <button type="button" class="dash-stat-link" id="statCgpaLink" data-jump-tab="cgpa" hidden>Add semesters</button>
+                    </div>
+                    <div class="dash-stat-card">
+                        <span class="dash-stat-label">Next Exam</span>
+                        <span class="dash-stat-value" id="statNextExam">No data yet</span>
+                        <span class="dash-stat-sub" id="statNextExamSub">None scheduled</span>
+                        <button type="button" class="dash-stat-link" id="statNextExamLink" data-jump-tab="examsTasks" hidden>Add exam</button>
+                    </div>
+                    <div class="dash-stat-card">
+                        <span class="dash-stat-label">Studied Today</span>
+                        <span class="dash-stat-value" id="statFocusToday">0m</span>
+                        <span class="dash-stat-sub" id="statFocusStreak">0d streak</span>
+                    </div>
+                </div>
+
+                <div class="dash-split-grid">
+                    <div class="dash-card">
+                        <div class="dash-section-head">
+                            <h4 class="dash-section-title">7-Day Focus Minutes</h4>
+                            <span class="tool-muted" id="dashWeekTotal">0 min this week</span>
+                        </div>
+                        <div class="focus-chart" id="dashFocusChart" aria-label="7-day focus minutes bar chart"></div>
+                        <p class="tool-muted" id="dashFocusEmpty" hidden>No focus sessions yet. Start a timer in Focus.</p>
+                    </div>
+
+                    <div class="dash-card">
+                        <div class="dash-section-head">
+                            <h4 class="dash-section-title">Pending Tasks</h4>
+                        </div>
+                        <ul class="dash-task-list" id="dashTodayTasks"></ul>
+                        <p class="tool-muted" id="dashTasksEmpty" hidden>No pending tasks.</p>
+                    </div>
+                </div>
+
+                <div class="dash-stats-grid dash-stats-grid--2" id="overviewBottomRow">
+                    <div class="dash-stat-card">
+                        <span class="dash-stat-label">Flashcards Due</span>
+                        <span class="dash-stat-value" id="statDueCards">0</span>
+                        <span class="dash-stat-sub" id="statDueCardsSub">All caught up</span>
+                    </div>
+                    <div class="dash-stat-card" id="overviewWeakTopicsCard" hidden>
+                        <span class="dash-stat-label">Weak Topics</span>
+                        <div class="weak-topics-list" id="overviewWeakTopicsList"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab: Notes Library -->
+            <section class="tool-pane" id="toolNotes" role="tabpanel" hidden>
+                <div class="dash-card notes-drop-zone" id="notesDropZone">
+                    <h4 class="dash-section-title">Add Study Notes</h4>
+                    <form class="profile-form" id="addNoteForm">
+                        <div class="tool-field-grid">
+                            <div class="tool-field">
+                                <label class="tool-label" for="noteSubjectSelect">Subject</label>
+                                <select id="noteSubjectSelect" class="tool-input" required></select>
+                            </div>
+                            <div class="tool-field">
+                                <label class="tool-label" for="noteTitleInput">Title</label>
+                                <input type="text" id="noteTitleInput" class="tool-input" placeholder="e.g. Unit 2 Normalization" required>
+                            </div>
+                        </div>
+                        <div class="tool-field">
+                            <label class="tool-label" for="noteContentInput">Note content</label>
+                            <textarea id="noteContentInput" class="tool-input tool-textarea" rows="4" placeholder="Paste lecture notes or drag &amp; drop a file here..." required></textarea>
+                            <p class="tool-muted">.txt, .md or typed .pdf, up to 10 MB</p>
+                        </div>
+                        <p class="pdf-progress" id="notesPdfProgress" hidden role="status" aria-live="polite"></p>
+                        <div class="notes-form-actions">
+                            <input type="file" id="noteFileInput" accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf" hidden>
+                            <button type="button" class="tool-btn-secondary" id="noteLoadFileBtn">Upload file</button>
+                            <button type="submit" class="tool-btn-primary">Save note</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="dash-section">
+                    <div class="dash-section-head dash-section-head--wrap">
+                        <div class="notes-header-meta">
+                            <h4 class="dash-section-title">Saved Notes</h4>
+                            <div class="storage-meter" title="Browser localStorage usage for student data">
+                                <span class="tool-muted font-mono" id="notesStorageMeter">0 KB / 1500 KB</span>
+                                <span class="storage-meter__track" aria-hidden="true">
+                                    <span class="storage-meter__fill" id="notesStorageBar"></span>
+                                </span>
+                            </div>
+                        </div>
+                        <button type="button" class="tool-btn-secondary" id="chatWithNotesBtn" hidden>Chat with these notes</button>
+                    </div>
+                    <ul class="dash-item-list dash-item-list--grid" id="notesList"></ul>
+                    <p class="tool-muted" id="notesEmpty" hidden>No notes yet. Add one above.</p>
+                </div>
+            </section>
+
+            <!-- Tab: Quiz Generator -->
+            <section class="tool-pane" id="toolQuiz" role="tabpanel" hidden>
+                <form class="dash-card" id="quizGenerateForm">
+                    <h4 class="dash-section-title">Generate Practice Quiz</h4>
+                    <div class="tool-field-grid tool-field-grid--3">
+                        <div class="tool-field">
+                            <label class="tool-label" for="quizSubjectSelect">Notes to use</label>
+                            <select id="quizSubjectSelect" class="tool-input"></select>
+                        </div>
+                        <div class="tool-field">
+                            <label class="tool-label" for="quizCountInput">Questions</label>
+                            <input type="number" min="5" max="10" id="quizCountInput" class="tool-input" value="5">
+                        </div>
+                        <div class="tool-field">
+                            <label class="tool-label" for="quizDifficultySelect">Difficulty</label>
+                            <select id="quizDifficultySelect" class="tool-input">
+                                <option value="easy">Easy</option>
+                                <option value="medium" selected>Medium</option>
+                                <option value="hard">Hard</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-action-row">
+                        <button type="submit" class="tool-btn-primary" id="quizGenerateBtn">Generate Quiz</button>
+                    </div>
+                </form>
+
+                <div class="dash-card" id="quizRunnerCard" hidden>
+                    <div class="dash-section-head">
+                        <span class="dash-section-title" id="quizProgressLabel">Question 1 of 5</span>
+                        <span class="dash-countdown-badge" id="quizTopicBadge">Topic</span>
+                    </div>
+                    <p class="quiz-question-text" id="quizQuestionText"></p>
+                    <div class="quiz-options" id="quizOptionsList"></div>
+                    <p class="quiz-explanation" id="quizExplanation" hidden></p>
+                    <div class="form-action-row">
+                        <button type="button" class="tool-btn-primary" id="quizNextBtn" hidden>Next question</button>
+                    </div>
+                </div>
+
+                <div class="dash-card" id="quizSummaryCard" hidden>
+                    <h4 class="dash-section-title">Quiz Complete</h4>
+                    <p class="dash-stat-value" id="quizFinalScore">0 / 0</p>
+                    <div class="weak-topics-list" id="quizWeakTopics"></div>
+                    <div class="form-action-row">
+                        <button type="button" class="tool-btn-secondary" id="quizResetViewBtn">New quiz</button>
+                    </div>
+                </div>
+
+                <div class="dash-section" id="quizHistorySection">
+                    <h4 class="dash-section-title">Recent Scores</h4>
+                    <ul class="dash-item-list" id="quizHistoryList"></ul>
+                    <p class="tool-muted" id="quizHistoryEmpty" hidden>No quizzes completed yet.</p>
+                </div>
+            </section>
+
+            <!-- Tab: Spaced-Repetition Flashcards -->
+            <section class="tool-pane" id="toolFlashcards" role="tabpanel" hidden>
+                <form class="dash-card" id="fcGenerateForm">
+                    <div class="dash-labeled-row dash-labeled-row--fc">
+                        <div class="tool-field">
+                            <label class="tool-label" for="fcSubjectSelect">Notes to use</label>
+                            <select id="fcSubjectSelect" class="tool-input"></select>
+                        </div>
+                        <div class="tool-field">
+                            <label class="tool-label" for="fcCountInput">Cards</label>
+                            <input type="number" min="3" max="20" id="fcCountInput" class="tool-input" value="8">
+                        </div>
+                        <button type="submit" class="tool-btn-primary" id="fcGenerateBtn">Generate</button>
+                    </div>
+                </form>
+
+                <div class="dash-card" id="fcReviewCardWrap">
+                    <div class="dash-section-head">
+                        <h4 class="dash-section-title">Review Today</h4>
+                        <span class="tool-muted" id="fcDueCountLabel">0 due</span>
+                    </div>
+
+                    <div class="flashcard-stage" id="fcStage" hidden>
+                        <div class="flashcard-meta">
+                            <span class="fc-box-subtle" id="fcBoxBadge">Box 1</span>
+                            <span class="tool-muted" id="fcTopicLabel">Topic</span>
+                        </div>
+                        <button type="button" class="flashcard-box" id="fcFlipCardBtn" aria-label="Flip flashcard">
+                            <span class="flashcard-side-label" id="fcSideLabel">FRONT</span>
+                            <span class="flashcard-text" id="fcCardText"></span>
+                            <span class="tool-muted" id="fcFlipHint">Click to flip</span>
+                        </button>
+                        <div class="pomo-controls">
+                            <button type="button" class="tool-btn-secondary" id="fcAgainBtn">Again (Box 1)</button>
+                            <button type="button" class="tool-btn-primary" id="fcGotItBtn">Got it (+1 Box)</button>
+                        </div>
+                    </div>
+
+                    <p class="tool-muted" id="fcEmptyState">You're all caught up. Generate cards from your notes above or wait for the next review.</p>
+                </div>
+            </section>
+
+            <!-- Tab 2: Attendance -->
+            <section class="tool-pane" id="toolAttendance" role="tabpanel" hidden>
+                <form class="dash-card" id="addSubjectForm">
+                    <div class="dash-labeled-row dash-labeled-row--subject">
+                        <div class="tool-field">
+                            <label class="tool-label" for="attSubjNameInput">Subject</label>
+                            <input type="text" id="attSubjNameInput" class="tool-input" placeholder="e.g. DBMS" required>
+                        </div>
+                        <div class="tool-field">
+                            <label class="tool-label" for="attSubjCreditsInput">Credits</label>
+                            <input type="number" min="0" step="0.5" id="attSubjCreditsInput" class="tool-input" value="3">
+                        </div>
+                        <div class="tool-field">
+                            <label class="tool-label" for="attSubjTargetInput">Target %</label>
+                            <input type="number" min="1" max="100" id="attSubjTargetInput" class="tool-input" value="75">
+                        </div>
+                        <button type="submit" class="tool-btn-primary">Add</button>
+                    </div>
+                </form>
+
+                <div class="attendance-subject-list" id="attendanceSubjectList"></div>
+                <p class="tool-muted" id="attendanceEmpty" hidden>Add your subjects above to track attendance.</p>
+            </section>
+
+            <!-- Tab 3: CGPA -->
+            <section class="tool-pane" id="toolCgpa" role="tabpanel" hidden>
+                <div class="tool-ring-card">
+                    <div class="ring-wrap">
+                        <svg class="progress-ring" viewBox="0 0 120 120" aria-hidden="true">
+                            <circle class="progress-ring__track" cx="60" cy="60" r="50" />
+                            <circle class="progress-ring__fill" id="cgpaRingCircle" cx="60" cy="60" r="50" />
+                        </svg>
+                        <div class="ring-center">
+                            <span class="ring-center__value" id="cgpaValue">0.00</span>
+                            <span class="ring-center__sub">/ 10.0</span>
+                        </div>
+                    </div>
+                    <div class="tool-ring-meta">
+                        <h4 class="dash-section-title">Cumulative GPA</h4>
+                        <p class="tool-muted" id="cgpaCreditsSummary">Total credits: 0 · 0 semesters</p>
+                    </div>
+                </div>
+
+                <form class="dash-card" id="addSemesterForm">
+                    <div class="dash-labeled-row dash-labeled-row--sem">
+                        <div class="tool-field">
+                            <label class="tool-label" for="semLabelInput">Semester</label>
+                            <input type="text" id="semLabelInput" class="tool-input" placeholder="e.g. Sem 3" required>
+                        </div>
+                        <div class="tool-field">
+                            <label class="tool-label" for="semSgpaInput">SGPA</label>
+                            <input type="number" min="0" max="10" step="0.01" id="semSgpaInput" class="tool-input" placeholder="0–10" required>
+                        </div>
+                        <div class="tool-field">
+                            <label class="tool-label" for="semCreditsInput">Credits</label>
+                            <input type="number" min="1" max="60" step="0.5" id="semCreditsInput" class="tool-input" value="20" required>
+                        </div>
+                        <button type="submit" class="tool-btn-primary">Add</button>
+                    </div>
+                </form>
+
+                <div class="cgpa-rows" id="semesterList"></div>
+                <p class="tool-muted" id="semesterEmpty" hidden>No semesters added yet.</p>
+
+                <div class="dash-card">
+                    <h4 class="dash-section-title">Target CGPA Calculator</h4>
+                    <div class="tool-field-grid">
+                        <div class="tool-field">
+                            <label class="tool-label" for="targetCgpaInput">Target CGPA</label>
+                            <input type="number" min="0" max="10" step="0.01" id="targetCgpaInput" class="tool-input" value="8.50">
+                        </div>
+                        <div class="tool-field">
+                            <label class="tool-label" for="nextSemCreditsInput">Next semester credits</label>
+                            <input type="number" min="1" max="60" step="0.5" id="nextSemCreditsInput" class="tool-input" value="20">
+                        </div>
+                    </div>
+                    <p class="attendance-status" id="targetCgpaResult"></p>
+                </div>
+            </section>
+
+            <!-- Tab 4: Exams & Tasks -->
+            <section class="tool-pane" id="toolExamsTasks" role="tabpanel" hidden>
+                <div class="dash-split-grid">
+                    <div class="dash-card">
+                        <h4 class="dash-section-title">Upcoming Exams</h4>
+                        <form class="profile-form" id="addExamForm">
+                            <div class="tool-field">
+                                <label class="tool-label" for="examTitleInput">Exam title</label>
+                                <input type="text" id="examTitleInput" class="tool-input" placeholder="e.g. Midterm" required>
+                            </div>
+                            <div class="tool-field-grid">
+                                <div class="tool-field">
+                                    <label class="tool-label" for="examSubjectSelect">Subject</label>
+                                    <select id="examSubjectSelect" class="tool-input"></select>
+                                </div>
+                                <div class="tool-field">
+                                    <label class="tool-label" for="examDateInput">Date</label>
+                                    <input type="date" id="examDateInput" class="tool-input" required>
+                                </div>
+                            </div>
+                            <div class="form-action-row">
+                                <button type="submit" class="tool-btn-primary">Add</button>
+                            </div>
+                        </form>
+                        <ul class="dash-item-list" id="examList"></ul>
+                        <p class="tool-muted" id="examEmpty" hidden>No exams scheduled.</p>
+                    </div>
+
+                    <div class="dash-card">
+                        <div class="dash-section-head dash-section-head--wrap">
+                            <h4 class="dash-section-title">Study Tasks</h4>
+                            <div class="planner-controls">
+                                <label class="tool-label planner-hours-label" for="planHoursInput">Hours per day</label>
+                                <input type="number" min="1" max="16" step="0.5" id="planHoursInput" class="att-num-input" value="3">
+                                <button type="button" class="tool-btn-secondary tool-btn-sm" id="planWeekBtn">Plan my week</button>
+                            </div>
+                        </div>
+                        <form class="profile-form" id="addTaskForm">
+                            <div class="tool-field">
+                                <label class="tool-label" for="taskTitleInput">Task</label>
+                                <input type="text" id="taskTitleInput" class="tool-input" placeholder="e.g. Revise B-Trees" required>
+                            </div>
+                            <div class="tool-field-grid">
+                                <div class="tool-field">
+                                    <label class="tool-label" for="taskSubjectSelect">Subject</label>
+                                    <select id="taskSubjectSelect" class="tool-input"></select>
+                                </div>
+                                <div class="tool-field">
+                                    <label class="tool-label" for="taskDueInput">Due date</label>
+                                    <input type="date" id="taskDueInput" class="tool-input">
+                                </div>
+                            </div>
+                            <div class="form-action-row">
+                                <button type="submit" class="tool-btn-primary">Add</button>
+                            </div>
+                        </form>
+                        <ul class="dash-item-list" id="taskList"></ul>
+                        <p class="tool-muted" id="taskEmpty" hidden>No tasks yet.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab 5: Focus Timer -->
+            <section class="tool-pane" id="toolFocus" role="tabpanel" hidden>
+                <div class="tool-field-grid">
+                    <div class="tool-field">
+                        <label class="tool-label" for="focusSubjectSelect">Subject</label>
+                        <select id="focusSubjectSelect" class="tool-input"></select>
+                    </div>
+                    <div class="tool-field">
+                        <label class="tool-label" for="focusTaskSelect">Task</label>
+                        <select id="focusTaskSelect" class="tool-input"></select>
+                    </div>
+                </div>
+
+                <div class="pomo-modes pomo-modes--3">
+                    <button type="button" class="pomo-mode-btn is-active" data-pomo-preset="25-5">25 / 5</button>
+                    <button type="button" class="pomo-mode-btn" data-pomo-preset="50-10">50 / 10</button>
+                    <button type="button" class="pomo-mode-btn" data-pomo-preset="custom">Custom</button>
+                </div>
+
+                <div class="tool-field-grid" id="pomoCustomFields" hidden>
+                    <div class="tool-field">
+                        <label class="tool-label" for="pomoCustomFocusInput">Focus (min)</label>
+                        <input type="number" min="1" max="180" id="pomoCustomFocusInput" class="tool-input" value="30">
+                    </div>
+                    <div class="tool-field">
+                        <label class="tool-label" for="pomoCustomBreakInput">Break (min)</label>
+                        <input type="number" min="1" max="60" id="pomoCustomBreakInput" class="tool-input" value="5">
+                    </div>
+                </div>
+
+                <div class="pomo-modes">
+                    <button type="button" class="pomo-mode-btn is-active" id="pomoPhaseFocusBtn" data-pomo-phase="focus">Focus</button>
+                    <button type="button" class="pomo-mode-btn" id="pomoPhaseBreakBtn" data-pomo-phase="break">Break</button>
+                </div>
+
+                <div class="pomo-ring-wrap">
+                    <div class="ring-wrap ring-wrap--lg">
+                        <svg class="progress-ring" viewBox="0 0 120 120" aria-hidden="true">
+                            <circle class="progress-ring__track" cx="60" cy="60" r="50" />
+                            <circle class="progress-ring__fill" id="pomoRingCircle" cx="60" cy="60" r="50" />
+                        </svg>
+                        <div class="ring-center">
+                            <span class="ring-center__value ring-center__value--mono" id="pomoTimeDisplay">25:00</span>
+                            <span class="ring-center__sub" id="pomoModeLabel">Focus</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pomo-controls">
+                    <button type="button" class="tool-btn-primary" id="pomoStartPauseBtn">Start</button>
+                    <button type="button" class="tool-btn-secondary" id="pomoResetBtn">Reset</button>
+                </div>
+                <p class="focus-saved-note" id="focusSavedStatus" hidden>Session saved</p>
+                <div class="dash-card focus-complete-prompt" id="focusCompleteTaskPrompt" hidden>
+                    <p class="attendance-status" id="focusCompleteTaskText">Mark this task as done?</p>
+                    <div class="pomo-controls">
+                        <button type="button" class="tool-btn-secondary" id="focusSkipDoneBtn">Keep pending</button>
+                        <button type="button" class="tool-btn-primary" id="focusMarkDoneBtn">Mark done</button>
+                    </div>
+                </div>
+
+                <div class="dash-stats-grid dash-stats-grid--2">
+                    <div class="dash-stat-card">
+                        <span class="dash-stat-label">Today's Total</span>
+                        <span class="dash-stat-value" id="focusTodayTotal">0m</span>
+                    </div>
+                    <div class="dash-stat-card">
+                        <span class="dash-stat-label">Current Streak</span>
+                        <span class="dash-stat-value" id="focusStreakValue">0d</span>
+                    </div>
+                </div>
+
+                <div class="dash-card">
+                    <h4 class="dash-section-title">Weekly Focus Minutes</h4>
+                    <div class="focus-chart" id="focusWeeklyChart"></div>
+                    <p class="tool-muted" id="focusWeeklyEmpty" hidden>No focus sessions yet.</p>
+                </div>
+            </section>
+
+            <!-- Tab 6: Profile -->
+            <section class="tool-pane" id="toolProfile" role="tabpanel" hidden>
+                <form class="dash-card profile-form" id="profileForm">
+                    <h4 class="dash-section-title">Student Profile</h4>
+                    <div class="tool-field">
+                        <label class="tool-label tool-label--lg" for="profileNameInput">Name</label>
+                        <input type="text" id="profileNameInput" class="tool-input" placeholder="Your name">
+                    </div>
+                    <div class="tool-field-grid">
+                        <div class="tool-field">
+                            <label class="tool-label tool-label--lg" for="profileCourseInput">Course / Major</label>
+                            <input type="text" id="profileCourseInput" class="tool-input" placeholder="e.g. B.Tech CSE">
+                        </div>
+                        <div class="tool-field">
+                            <label class="tool-label tool-label--lg" for="profileSemesterInput">Semester</label>
+                            <input type="text" id="profileSemesterInput" class="tool-input" placeholder="e.g. Sem 4">
+                        </div>
+                    </div>
+                    <div class="form-action-row">
+                        <button type="submit" class="tool-btn-primary">Save profile</button>
+                    </div>
+                </form>
+
+                <div class="dash-card">
+                    <h4 class="dash-section-title">Preferences</h4>
+                    <label class="settings-toggle-row" for="suggestToggleCheckbox">
+                        <span class="settings-toggle-copy">
+                            <span class="dash-item-title">Follow-up suggestions</span>
+                            <span class="tool-muted">Generate 3 follow-up chips after each reply (uses extra AI quota)</span>
+                        </span>
+                        <span class="switch-control">
+                            <input type="checkbox" id="suggestToggleCheckbox" class="switch-input" role="switch">
+                            <span class="switch-slider" aria-hidden="true"></span>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="dash-card dash-danger-zone">
+                    <h4 class="dash-section-title">Data Management</h4>
+                    <p class="tool-muted">All dashboard data is stored locally in this browser under <code>studentbot-data</code>.</p>
+                    <div class="form-action-row">
+                        <button type="button" class="tool-btn-danger" id="resetAllDataBtn">Reset all data</button>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </aside>
+
+    <!-- First-Run Onboarding Modal -->
+    <div class="modal-overlay" id="onboardingOverlay" hidden>
+        <div class="modal-dialog" id="onboardingDialog" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+            <h2 class="modal-dialog__title" id="onboardingTitle">Set up your study profile</h2>
+            <p class="modal-dialog__desc">
+                Add your basic details so StudentBot can track attendance, exams, and give personalized answers.
+            </p>
+            <form class="onboarding-form" id="onboardingForm">
+                <div class="tool-field">
+                    <label class="tool-label" for="onbNameInput">Your name</label>
+                    <input type="text" id="onbNameInput" class="tool-input" placeholder="e.g. Aarav" required>
+                </div>
+                <div class="tool-field">
+                    <label class="tool-label" for="onbSemesterInput">Semester</label>
+                    <input type="text" id="onbSemesterInput" class="tool-input" placeholder="e.g. Sem 4" required>
+                </div>
+                <div class="tool-field">
+                    <label class="tool-label" for="onbSubjectsInput">Subjects (comma-separated)</label>
+                    <input type="text" id="onbSubjectsInput" class="tool-input" placeholder="e.g. DBMS, Operating Systems, Algorithms" required>
+                </div>
+                <div class="modal-dialog__actions">
+                    <button type="button" class="tool-btn-secondary" id="onboardingSkipBtn">Skip</button>
+                    <button type="submit" class="tool-btn-primary">Save &amp; start</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Confirm Clear All History Dialog -->
+    <div class="modal-overlay" id="confirmOverlay" hidden>
+        <div class="modal-dialog" id="confirmDialog" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmDesc">
+            <h2 class="modal-dialog__title" id="confirmTitle">Clear all chat history?</h2>
+            <p class="modal-dialog__desc" id="confirmDesc">
+                This will remove all saved chats from this browser and reset your active session.
+            </p>
+            <div class="modal-dialog__actions">
+                <button type="button" class="tool-btn-secondary" id="confirmCancelBtn">Cancel</button>
+                <button type="button" class="tool-btn-primary" id="confirmOkBtn">Clear all</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- About Modal -->
+    <div class="modal-overlay" id="aboutOverlay" hidden>
+        <div class="modal-dialog about-modal" id="aboutDialog" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+            <div class="about-modal__header">
+                <h2 class="modal-dialog__title" id="aboutTitle">About StudentBot</h2>
+                <button type="button" class="icon-btn" id="aboutCloseBtn" aria-label="Close About dialog">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                </button>
+            </div>
+            <p class="modal-dialog__desc">
+                StudentBot is an AI study assistant designed for college students—helping with exam prep,
+                active recall, coding &amp; debugging doubts, CS/engineering concepts, career/internship guidance,
+                and study tools (CGPA, Attendance, Pomodoro).
+            </p>
+            <div class="about-meta-list">
+                <div class="about-meta-row">
+                    <span class="about-meta-label">Tech Stack</span>
+                    <span class="about-meta-value">Python · Flask · Google Gemini</span>
+                </div>
+                <div class="about-meta-row">
+                    <span class="about-meta-label">Active Model</span>
+                    <span class="about-meta-value about-meta-value--mono" id="aboutModelName">Gemini</span>
+                </div>
+            </div>
+            <p class="about-footer">College AI Subject Mini Project · Built with Google Gemini SDK</p>
+        </div>
+    </div>
+
+    <!-- Portal Overlay & Popover for Composer "+" Tools -->
+    <div class="popover-backdrop" id="toolsPopoverBackdrop" hidden aria-hidden="true"></div>
+    <div class="composer-tools-popover" id="composerToolsPopover" role="dialog" aria-label="Study mode and notes" hidden>
+        <div class="tools-popover__section">
+            <p class="tools-popover__heading">Mode</p>
+            <div class="mode-selector mode-selector--vertical" id="modeSelector" role="radiogroup" aria-label="Response mode">
+                <button type="button" class="mode-option is-active" role="radio" aria-checked="true" data-mode="Normal">
+                    <span>Normal</span>
+                    <svg class="mode-option__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                </button>
+                <button type="button" class="mode-option" role="radio" aria-checked="false" data-mode="Explain simply">
+                    <span>Explain simply</span>
+                    <svg class="mode-option__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                </button>
+                <button type="button" class="mode-option" role="radio" aria-checked="false" data-mode="Exam mode">
+                    <span>Exam mode</span>
+                    <svg class="mode-option__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                </button>
+                <button type="button" class="mode-option" role="radio" aria-checked="false" data-mode="Code helper">
+                    <span>Code helper</span>
+                    <svg class="mode-option__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <div class="tools-popover__sep"></div>
+
+        <div class="tools-popover__section">
+            <p class="tools-popover__heading">Notes</p>
+            <div class="notes-popover-list" id="chatNotesMenu" role="listbox" aria-label="Use notes for subject"></div>
+        </div>
+    </div>
+
+    <!-- Accessible Status / Error Toast -->
+    <div class="toast" id="uiToast" role="status" aria-live="polite" aria-atomic="true">
+        <span class="toast__message" id="toastMessage"></span>
+        <button type="button" class="toast__retry-btn" id="toastRetryBtn" hidden>Retry</button>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11/build/highlight.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</body>
+</html>
