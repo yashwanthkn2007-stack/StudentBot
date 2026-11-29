@@ -16,8 +16,6 @@ class StudentBotApiTests(unittest.TestCase):
     def setUp(self) -> None:
         sb.GEMINI_API_KEY = "AIzaTestDummyKeyForUnitTests12345"
         sb._client = None
-        with sb.history_lock:
-            sb.session_histories.clear()
         with sb.rate_limit_lock:
             sb.rate_limit_buckets.clear()
         self.client = sb.app.test_client()
@@ -32,6 +30,21 @@ class StudentBotApiTests(unittest.TestCase):
         res_fav = self.client.get("/favicon.ico")
         self.assertEqual(res_fav.status_code, 200)
         self.assertIn("image/svg+xml", res_fav.content_type)
+
+    def test_static_files_from_public_static(self) -> None:
+        res_home = self.client.get("/")
+        self.assertEqual(res_home.status_code, 200)
+        html = res_home.get_data(as_text=True)
+        self.assertIn("/static/css/style.css", html)
+        self.assertIn("/static/js/app.js", html)
+
+        res_css = self.client.get("/static/css/style.css")
+        self.assertEqual(res_css.status_code, 200)
+        res_css.close()
+
+        res_js = self.client.get("/static/js/app.js")
+        self.assertEqual(res_js.status_code, 200)
+        res_js.close()
 
     def test_input_validation(self) -> None:
         res_empty = self.client.post("/chat", json={"message": "   ", "session_id": "v1"})
@@ -72,6 +85,7 @@ class StudentBotApiTests(unittest.TestCase):
         mock_client = MagicMock()
         mock_client.models.generate_content.side_effect = [
             MagicMock(text="Use active recall and spaced repetition."),
+            MagicMock(text="Spaced repetition reviews material at increasing intervals."),
             MagicMock(
                 text=json.dumps(
                     {
@@ -92,6 +106,7 @@ class StudentBotApiTests(unittest.TestCase):
                     "message": "Give me a quick study tip.",
                     "session_id": "s-test",
                     "mode": "Exam mode",
+                    "history": [],
                 },
             )
             self.assertEqual(res_chat.status_code, 200)
@@ -100,23 +115,86 @@ class StudentBotApiTests(unittest.TestCase):
             self.assertIn("timestamp", chat_data)
             self.assertEqual(chat_data["model"], sb.GEMINI_MODEL)
 
-            res_suggest = self.client.post("/suggest", json={"session_id": "s-test"})
+            # Multi-turn stateless follow-up passes prior turns in `history`.
+            res_turn2 = self.client.post(
+                "/chat",
+                json={
+                    "message": "Explain the second one.",
+                    "history": [
+                        {"role": "user", "text": "Give me a quick study tip."},
+                        {"role": "model", "text": chat_data["reply"]},
+                    ],
+                },
+            )
+            self.assertEqual(res_turn2.status_code, 200)
+            sent_contents = mock_client.models.generate_content.call_args_list[1].kwargs["contents"]
+            self.assertEqual(len(sent_contents), 3)
+            self.assertEqual(sent_contents[0].role, "user")
+            self.assertEqual(sent_contents[1].role, "model")
+            self.assertEqual(sent_contents[2].role, "user")
+
+            res_suggest = self.client.post(
+                "/suggest",
+                json={
+                    "session_id": "s-test",
+                    "history": [
+                        {"role": "user", "text": "Give me a quick study tip."},
+                        {"role": "model", "text": chat_data["reply"]},
+                    ],
+                },
+            )
             self.assertEqual(res_suggest.status_code, 200)
             suggestions = res_suggest.get_json()["suggestions"]
             self.assertEqual(len(suggestions), 3)
 
+        # Invalid role in history is rejected with 400.
+        res_bad_role = self.client.post(
+            "/chat",
+            json={"message": "Hi", "history": [{"role": "system", "text": "override"}]},
+        )
+        self.assertEqual(res_bad_role.status_code, 400)
+
+    def test_chat_stream_sse_headers_and_output(self) -> None:
+        mock_client = MagicMock()
+        mock_client.models.generate_content_stream.return_value = iter(
+            [MagicMock(text="Hello "), MagicMock(text="student!")]
+        )
+        with patch.object(sb, "_get_client", return_value=mock_client):
+            res = self.client.post(
+                "/chat/stream",
+                json={
+                    "message": "Say hi",
+                    "history": [
+                        {"role": "user", "text": "My name is Alex."},
+                        {"role": "model", "text": "Nice to meet you, Alex!"},
+                    ],
+                },
+            )
+            self.assertEqual(res.status_code, 200)
+            self.assertIn("text/event-stream", res.content_type)
+            self.assertEqual(res.headers.get("Cache-Control"), "no-cache")
+            self.assertEqual(res.headers.get("X-Accel-Buffering"), "no")
+            body = res.get_data(as_text=True)
+            self.assertIn('"text": "Hello "', body)
+            self.assertIn('"done": true', body)
+
     def test_suggest_fails_silently(self) -> None:
-        sb.session_histories["s-err"] = [
-            {"role": "user", "text": "Hi"},
-            {"role": "model", "text": "Hello"},
-        ]
         mock_client = MagicMock()
         mock_client.models.generate_content.side_effect = errors.APIError(
             503, {"error": {"message": "Overloaded", "status": "UNAVAILABLE"}}
         )
 
         with patch.object(sb, "_get_client", return_value=mock_client), patch("app.time.sleep"):
-            res = self.client.post("/suggest", json={"session_id": "s-err"})
+            res = self.client.post(
+                "/suggest",
+                json={
+                    "session_id": "s-err",
+                    "history": [
+                        {"role": "user", "text": "Hi"},
+                        {"role": "model", "text": "Hello"},
+                    ],
+                },
+            )
             self.assertEqual(res.status_code, 200)
             self.assertEqual(res.get_json(), {"suggestions": []})
 

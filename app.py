@@ -3,7 +3,6 @@ import os
 import re
 import sys
 import time
-from collections import OrderedDict
 from datetime import datetime, timezone
 from threading import Lock
 from typing import Callable, TypeVar
@@ -23,9 +22,8 @@ from rag import (
 load_dotenv()
 
 BOT_NAME = "StudentBot"
-MAX_TURNS = 20
-MAX_SESSIONS = 100
-MAX_STORED_CHARS_PER_TURN = 20_000
+MAX_HISTORY_MESSAGES = 20
+MAX_HISTORY_BYTES = 60 * 1024
 MAX_MESSAGE_LENGTH = 2000
 MAX_ATTACHMENT_BYTES = 300 * 1024
 MAX_STUDENT_CONTEXT_BYTES = 4096
@@ -97,14 +95,10 @@ Wellbeing & safety boundaries:
 - Politely refuse harmful requests or anything involving academic dishonesty (such as writing an exam, quiz, or graded assignment to be submitted dishonestly as their own work). Instead, offer legitimate help such as explaining the underlying concepts, reviewing their own attempt, or walking through a similar practice problem.
 """
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder="public/static", static_url_path="/static")
 CORS(app, origins=[r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"])
 
-# Bounded per-session chat history (LRU eviction above MAX_SESSIONS)
-session_histories: OrderedDict[str, list[dict[str, str]]] = OrderedDict()
-history_lock = Lock()
-
-# Simple in-memory per-IP rate limiting (sliding 60s window)
+# Best-effort in-memory per-IP rate limiting (resets on serverless cold starts)
 rate_limit_buckets: dict[str, list[float]] = {}
 rate_limit_lock = Lock()
 
@@ -188,8 +182,49 @@ def _utc_timestamp() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _parse_chat_payload() -> tuple[str, str, str, dict[str, str] | None, bool, dict | None]:
-    """Validate JSON body and return (message, session_id, mode, attachment, replace_last, student_context)."""
+def _parse_history(raw_history: object) -> list[dict[str, str]]:
+    """Validate and bound client-sent conversation history (max 20 msgs, ~60 KB)."""
+    if raw_history is None:
+        return []
+    if not isinstance(raw_history, list):
+        raise ValueError("'history' must be a list of {role, text} objects.")
+
+    cleaned: list[dict[str, str]] = []
+    for item in raw_history[-MAX_HISTORY_MESSAGES:]:
+        if not isinstance(item, dict):
+            raise ValueError("Each history item must be an object with 'role' and 'text'.")
+        raw_role = str(item.get("role", "")).strip().lower()
+        if raw_role in ("bot", "assistant"):
+            role = "model"
+        elif raw_role in ("user", "model"):
+            role = raw_role
+        else:
+            raise ValueError("History item 'role' must be 'user' or 'model'.")
+
+        raw_text = item.get("text", "")
+        if not isinstance(raw_text, str):
+            raise ValueError("History item 'text' must be a string.")
+        text = raw_text.strip()
+        if not text:
+            continue
+        cleaned.append({"role": role, "text": text})
+
+    # Cap total history payload size at MAX_HISTORY_BYTES by dropping oldest turns first.
+    total_bytes = sum(len(turn["text"].encode("utf-8")) for turn in cleaned)
+    while cleaned and total_bytes > MAX_HISTORY_BYTES:
+        if len(cleaned) == 1:
+            # Trim single oversized turn to fit within MAX_HISTORY_BYTES.
+            encoded = cleaned[0]["text"].encode("utf-8")[:MAX_HISTORY_BYTES]
+            cleaned[0]["text"] = encoded.decode("utf-8", errors="ignore")
+            break
+        removed = cleaned.pop(0)
+        total_bytes -= len(removed["text"].encode("utf-8"))
+
+    return cleaned
+
+
+def _parse_chat_payload() -> tuple[str, str, str, dict[str, str] | None, bool, dict | None, list[dict[str, str]]]:
+    """Validate JSON body and return (message, session_id, mode, attachment, replace_last, student_context, history)."""
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         raise ValueError("Request body must be valid JSON.")
@@ -248,7 +283,9 @@ def _parse_chat_payload() -> tuple[str, str, str, dict[str, str] | None, bool, d
         if raw_context:
             student_context = raw_context
 
-    return message, session_id, mode, attachment, replace_last, student_context
+    history = _parse_history(data.get("history"))
+
+    return message, session_id, mode, attachment, replace_last, student_context, history
 
 
 def _format_user_turn_text(message: str, attachment: dict[str, str] | None = None) -> str:
@@ -259,24 +296,17 @@ def _format_user_turn_text(message: str, attachment: dict[str, str] | None = Non
 
 
 def _build_contents(
-    session_id: str,
+    history: list[dict[str, str]],
     user_message: str,
     attachment: dict[str, str] | None = None,
-    exclude_last_turn: bool = False,
 ) -> list[types.Content]:
-    """Build Gemini Content objects from the session history plus the new user message."""
-    with history_lock:
-        turns = list(session_histories.get(session_id, []))
-
-    if exclude_last_turn and len(turns) >= 2:
-        turns = turns[:-2]
-
+    """Build Gemini Content objects from client-sent history plus the new user message."""
     contents = [
         types.Content(
             role=turn["role"],
             parts=[types.Part.from_text(text=turn["text"])],
         )
-        for turn in turns
+        for turn in history
     ]
     contents.append(
         types.Content(
@@ -305,34 +335,6 @@ def _build_config(
     return types.GenerateContentConfig(
         system_instruction="\n\n".join(parts),
     )
-
-
-def _append_turn(
-    session_id: str,
-    user_message: str,
-    reply_text: str,
-    replace_last: bool = False,
-) -> None:
-    """Store a bounded user/model turn and evict oldest sessions past MAX_SESSIONS."""
-    with history_lock:
-        if session_id in session_histories:
-            history = session_histories[session_id]
-            session_histories.move_to_end(session_id)
-        else:
-            history = []
-            session_histories[session_id] = history
-
-        if replace_last and len(history) >= 2:
-            del history[-2:]
-        history.append({"role": "user", "text": user_message[:MAX_STORED_CHARS_PER_TURN]})
-        history.append({"role": "model", "text": reply_text[:MAX_STORED_CHARS_PER_TURN]})
-
-        max_messages = MAX_TURNS * 2
-        if len(history) > max_messages:
-            session_histories[session_id] = history[-max_messages:]
-
-        while len(session_histories) > MAX_SESSIONS:
-            session_histories.popitem(last=False)
 
 
 T = TypeVar("T")
@@ -473,7 +475,7 @@ def health():
 
 @app.post("/reset")
 def reset():
-    """Clear stored chat history for the requested session_id."""
+    """Stateless no-op reset endpoint kept for client compatibility."""
     data = request.get_json(silent=True)
     if data is not None and not isinstance(data, dict):
         return jsonify({"error": "Request body must be valid JSON."}), 400
@@ -486,34 +488,24 @@ def reset():
     else:
         return jsonify({"error": "'session_id' must be a string."}), 400
 
-    with history_lock:
-        existed = session_id in session_histories
-        session_histories.pop(session_id, None)
-
     return jsonify(
         {
             "status": "ok",
             "session_id": session_id,
-            "cleared": existed,
+            "cleared": True,
         }
     ), 200
 
 
 @app.post("/chat")
 def chat():
-    """Handle a single non-streaming chat turn and return JSON {reply, timestamp, model}."""
+    """Handle a single stateless chat turn and return JSON {reply, timestamp, model}."""
     try:
-        message, session_id, mode, attachment, replace_last, student_context = (
+        message, _session_id, mode, attachment, _replace_last, student_context, history = (
             _parse_chat_payload()
         )
         client = _get_client()
-        contents = _build_contents(
-            session_id,
-            message,
-            attachment=attachment,
-            exclude_last_turn=replace_last,
-        )
-        stored_user_text = _format_user_turn_text(message, attachment)
+        contents = _build_contents(history, message, attachment=attachment)
 
         def _generate(model_name: str) -> str:
             response = client.models.generate_content(
@@ -529,7 +521,6 @@ def chat():
             return reply_text
 
         reply_text, model_used = _call_with_resilience(_generate)
-        _append_turn(session_id, stored_user_text, reply_text, replace_last=replace_last)
         return jsonify(
             {
                 "reply": reply_text,
@@ -544,19 +535,13 @@ def chat():
 
 @app.post("/chat/stream")
 def chat_stream():
-    """Stream a chat reply using Server-Sent Events via generate_content_stream."""
+    """Stream a stateless chat reply using Server-Sent Events via generate_content_stream."""
     try:
-        message, session_id, mode, attachment, replace_last, student_context = (
+        message, _session_id, mode, attachment, _replace_last, student_context, history = (
             _parse_chat_payload()
         )
         client = _get_client()
-        contents = _build_contents(
-            session_id,
-            message,
-            attachment=attachment,
-            exclude_last_turn=replace_last,
-        )
-        stored_user_text = _format_user_turn_text(message, attachment)
+        contents = _build_contents(history, message, attachment=attachment)
     except Exception as exc:
         error_msg, status_code = _format_api_error(exc)
         return jsonify({"error": error_msg}), status_code
@@ -596,12 +581,6 @@ def chat_stream():
 
             full_reply = "".join(chunks).strip()
             if full_reply:
-                _append_turn(
-                    session_id,
-                    stored_user_text,
-                    full_reply,
-                    replace_last=replace_last,
-                )
                 yield (
                     f"data: {json.dumps({'done': True, 'timestamp': _utc_timestamp(), 'model': model_used})}\n\n"
                 )
@@ -623,13 +602,15 @@ def chat_stream():
 
 @app.post("/suggest")
 def suggest():
-    """Generate 3 short follow-up question suggestions for the current session; fail silently."""
+    """Generate 3 short follow-up question suggestions from client-sent history; fail silently."""
     data = request.get_json(silent=True) or {}
-    raw_session_id = data.get("session_id", "default") if isinstance(data, dict) else "default"
-    session_id = str(raw_session_id or "default").strip() or "default"
+    if not isinstance(data, dict):
+        return jsonify({"suggestions": []}), 200
 
-    with history_lock:
-        recent_turns = list(session_histories.get(session_id, []))[-4:]
+    try:
+        recent_turns = _parse_history(data.get("history"))[-4:]
+    except ValueError:
+        return jsonify({"suggestions": []}), 200
 
     if not recent_turns:
         return jsonify({"suggestions": []}), 200

@@ -112,8 +112,24 @@ Open **http://127.0.0.1:5000** in your browser.
 
 **Run automated tests**:
 ```powershell
-.\venv\Scripts\python.exe -m unittest tests/test_api.py -v
+.\venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
+
+---
+
+## Deploy on Vercel
+
+StudentBot is configured for **Vercel's Flask serverless runtime**:
+
+1. **Import the GitHub repository** in Vercel (Root Directory: `.` if deploying `StudentBot` repo).
+2. **Environment Variables** (set in Vercel Project Settings → Environment Variables):
+   - `GEMINI_API_KEY`: your Gemini API key
+   - `GEMINI_MODEL`: `gemini-4-hydrogen`
+   - `GEMINI_FALLBACK_MODEL`: `gemini-3.5-flash-lite`
+   - `FLASK_ENV`: `production`
+3. **Static Assets (`public/static/`)**: Vercel ignores Flask's default `static/` folder, so CSS and JS live under `public/static/` and are served directly by Vercel's CDN at `/static/css/style.css` and `/static/js/app.js`. Locally, `Flask(__name__, static_folder="public/static", static_url_path="/static")` serves the exact same paths.
+4. **Stateless Design**: Serverless functions do not share process memory across invocations. The browser stores conversations in `localStorage` and sends the last 20 turns (`history: [{role, text}]`, capped at ~60 KB on the backend) with each `/chat` and `/chat/stream` request (and up to 4 turns with `/suggest`). `/reset` is a stateless no-op, and per-IP rate limiting is best-effort per warm instance.
+5. **Function Timeout**: `vercel.json` sets `maxDuration: 60` for `app.py` so SSE streaming (`/chat/stream`) and Gemini retries complete cleanly, while `.vercelignore` excludes `venv/`, `tests/`, `__pycache__/`, and `.env`.
 
 ---
 
@@ -121,18 +137,26 @@ Open **http://127.0.0.1:5000** in your browser.
 
 ```text
 studentbot/
-├── app.py                  # Flask server, Gemini SDK integration, resilience & hardening
-├── requirements.txt        # Pinned Python dependencies
+├── app.py                  # Flask entry point (stateless chat, SSE streaming, Gemini resilience)
+├── rag.py                  # Lightweight TF-IDF RAG chunking & retrieval
+├── requirements.txt        # Pinned Python dependencies (Flask, google-genai, scikit-learn)
+├── vercel.json             # Vercel serverless function config (maxDuration)
+├── .vercelignore           # Excludes venv, tests, __pycache__, .env from deploys
 ├── .env.example            # Environment variable template
 ├── .gitignore              # Ignores .env, venv/, __pycache__/
 ├── README.md               # Project documentation & viva Q&A
 ├── templates/
 │   └── index.html          # Semantic UI, modals, Study Tools drawer, CDN scripts
-├── static/
-│   ├── css/
-│   │   └── style.css       # Flat black/white design system (dark & light themes)
-│   └── js/
-│       └── app.js          # SSE client, Markdown rendering, tools, voice, shortcuts
+├── public/
+│   └── static/
+│       ├── css/
+│       │   └── style.css   # Flat black/white design system (dark & light themes)
+│       └── js/
+│           └── app.js      # SSE client, stateless history, RAG source chips, tools
+└── tests/
+    ├── test_api.py         # Backend API & stateless flow tests
+    └── test_rag.py         # RAG unit & integration tests
+```
 └── tests/
     └── test_api.py         # Unit & validation tests (mocked Gemini client)
 ```

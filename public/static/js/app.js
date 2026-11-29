@@ -3052,6 +3052,19 @@
         return donePayload;
     }
 
+    function getConversationHistoryForApi(sessionId, { excludeTrailingUser = false, limit = 20 } = {}) {
+        const chat = chats.find((c) => c.id === sessionId);
+        if (!chat || !Array.isArray(chat.messages)) return [];
+        const raw = excludeTrailingUser ? chat.messages.slice(0, -1) : chat.messages.slice();
+        return raw
+            .filter((m) => typeof m.text === "string" && m.text.trim())
+            .slice(-limit)
+            .map((m) => ({
+                role: m.role === "user" ? "user" : "model",
+                text: m.text.trim(),
+            }));
+    }
+
     async function fetchAndRenderSuggestions(sessionId, botMsgIndex, followupWrap) {
         if (followupWrap) {
             followupWrap.innerHTML =
@@ -3060,10 +3073,14 @@
             followupWrap.hidden = false;
         }
         try {
+            const recentHistory = getConversationHistoryForApi(sessionId, {
+                excludeTrailingUser: false,
+                limit: 4,
+            });
             const res = await fetch("/suggest", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ session_id: sessionId }),
+                body: JSON.stringify({ session_id: sessionId, history: recentHistory }),
             });
             if (!res.ok) {
                 if (followupWrap) {
@@ -3140,6 +3157,10 @@
             session_id: targetSessionId,
             mode: selectedMode,
             replace_last: replaceLast,
+            history: getConversationHistoryForApi(targetSessionId, {
+                excludeTrailingUser: true,
+                limit: 20,
+            }),
         };
         if (usedAttachment) {
             payload.attachment = usedAttachment;
