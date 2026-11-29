@@ -182,20 +182,6 @@ StudentBot uses a lightweight, zero-GPU **Retrieval-Augmented Generation (RAG)**
               bucketed TF-IDF centrality picks representative chunks across the full doc
 ```
 
-### Viva Q&A (Quick Reference)
-
-1. **What is RAG and why is it used here?**  
-   Retrieval-Augmented Generation fetches only the most relevant excerpts from the student's notes before calling the LLM. Instead of stuffing 30k+ characters into every prompt (which hits context limits, increases latency/cost, and dilutes attention on late pages), RAG grounds Gemini strictly in the top matching passages and returns verifiable source snippets.
-2. **TF-IDF vs dense embeddings — why choose TF-IDF here?**  
-   `TfidfVectorizer` runs in milliseconds on CPU with ~30 MB of RAM and no heavy dependencies (`torch`, `transformers`, or external vector DBs), making it ideal for Render's free tier while still handling exact technical terms (`1NF`, `OSPF`, `2PL`) very reliably.
-3. **What does cosine similarity measure?**  
-   It measures the cosine of the angle between the L2-normalized TF-IDF vector of the question and each chunk vector (`0.0` = no shared weighted terms, `1.0` = identical term direction), independent of raw chunk length.
-4. **What are the trade-offs of chunk size (800) and overlap (150)?**  
-   Smaller chunks improve retrieval precision and reduce prompt tokens, while larger chunks preserve surrounding context. A 150-character overlap prevents key definitions split near a boundary from losing context across consecutive chunks.
-5. **What are the limitations of TF-IDF RAG?**  
-   TF-IDF relies on lexical (keyword and 2-gram) overlap, so it can miss pure synonyms or paraphrases (e.g., asking about *"heart attack"* when notes only say *"myocardial infarction"*). Dense semantic embeddings or hybrid search are natural future improvements.
-
----
 
 ## Model Fallback & Retry Design
 
