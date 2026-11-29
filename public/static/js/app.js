@@ -34,7 +34,6 @@
 
     const themeToggleBtns = document.querySelectorAll("[data-theme-toggle]");
     const themeLabel = document.getElementById("themeLabel");
-    const modelPillText = document.getElementById("modelPillText");
 
     const ttsToggleBtn = document.getElementById("ttsToggleBtn");
     const ttsMenuState = document.getElementById("ttsMenuState");
@@ -2734,7 +2733,6 @@
                 });
                 chatThread.appendChild(article);
                 if (msg.model) {
-                    if (modelPillText) modelPillText.textContent = msg.model;
                     if (aboutModelName) aboutModelName.textContent = msg.model;
                 }
             }
@@ -3242,7 +3240,6 @@
                 botElements.actions.hidden = false;
 
                 if (finalModel) {
-                    if (modelPillText) modelPillText.textContent = finalModel;
                     if (aboutModelName) aboutModelName.textContent = finalModel;
                 }
 
@@ -4395,7 +4392,7 @@
                 throw new Error(friendlyHttpErrorMessage(res.status, data.error));
             }
             const created = studentData.addPlannedTasks(data.tasks || []);
-            if (data.model && modelPillText) modelPillText.textContent = data.model;
+            if (data.model && aboutModelName) aboutModelName.textContent = data.model;
             setDashboardOpen(true);
             switchDashboardTab("examsTasks");
             showToast(`Added ${created.length} prioritized study tasks to your plan.`);
@@ -4506,7 +4503,7 @@
             const questions = Array.isArray(data.questions) ? data.questions : [];
             if (!questions.length) throw new Error("No quiz questions returned.");
 
-            if (data.model && modelPillText) modelPillText.textContent = data.model;
+            if (data.model && aboutModelName) aboutModelName.textContent = data.model;
             activeQuiz = {
                 subjectId,
                 subjectName: studentData.getSubjectName(subjectId) || "All Notes",
@@ -5356,11 +5353,10 @@
             if (!res.ok) return;
             const data = await res.json();
             if (data && data.model) {
-                if (modelPillText) modelPillText.textContent = data.model;
                 if (aboutModelName) aboutModelName.textContent = data.model;
             }
         } catch (err) {
-            /* Keep default pill text if health check fails */
+            /* Keep default model label if health check fails */
         }
     }
 

@@ -671,26 +671,6 @@ a {
     display: none;
 }
 
-.model-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    height: 30px;
-    padding: 0 11px;
-    border-radius: var(--radius-sm);
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border);
-    font-size: 0.8rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-}
-
-.model-pill svg {
-    width: 13px;
-    height: 13px;
-    color: var(--text-muted);
-}
-
 .topbar__right {
     display: flex;
     align-items: center;
@@ -3843,18 +3823,6 @@ html.tools-popover-open .composer-dock {
     .topbar__left,
     .topbar__right {
         gap: 6px;
-    }
-
-    .model-pill {
-        max-width: 130px;
-        padding: 0 8px;
-        font-size: 0.74rem;
-    }
-
-    .model-pill span {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
     }
 
     .main-area {
